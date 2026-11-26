@@ -2,17 +2,54 @@ package com.benbrowser.theme
 
 import androidx.compose.ui.graphics.Color
 
-val BgCanvas = Color(0xFF0B0C0E)
-val GlassSurfaceHaze = Color(0xB316181D)      // 70% opacity base for glass
-val GlassSurfaceFallback = Color(0xE616181D)  // 90% opacity fallback
-val GlassBorder = Color(0x2BFFFFFF)           // Specular highlight border
-val TextPrimary = Color(0xFFF5F5F7)           // Clean high-contrast white
-val TextSecondary = Color(0xFF8E8E93)         // Secondary gray
-val AccentCyan = Color(0xFF00E5FF)            // Ben Browser signature electric cyan
-val AccentCyanGlow = Color(0x3300E5FF)        // Luminous cyan aura tint
-val AccentBlue = AccentCyan                   // Alias for backward compatibility
-val DisabledTint = Color(0xFF545458)          // Muted disabled tint
-val InputFieldBg = Color(0x1AFFFFFF)          // Translucent input field surface
-val CardSurface = Color(0xFF14161F)           // Card / sheet dark container
-val CardBorder = Color(0x1FFFFFFF)            // Card border stroke
+// M3 Baseline Dark Palette (used when Dynamic Color is unavailable or disabled)
+val M3DarkPrimary = Color(0xFFA8C7FA)
+val M3DarkOnPrimary = Color(0xFF062E6F)
+val M3DarkPrimaryContainer = Color(0xFF0842A0)
+val M3DarkOnPrimaryContainer = Color(0xFFD3E3FD)
+val M3DarkSecondary = Color(0xFFBEC6DC)
+val M3DarkOnSecondary = Color(0xFF283141)
+val M3DarkSecondaryContainer = Color(0xFF3E4759)
+val M3DarkOnSecondaryContainer = Color(0xFFDAE2F9)
+val M3DarkTertiary = Color(0xFF7DDBB2)
+val M3DarkOnTertiary = Color(0xFF003824)
+val M3DarkTertiaryContainer = Color(0xFF005136)
+val M3DarkOnTertiaryContainer = Color(0xFF99F7CD)
+val M3DarkBackground = Color(0xFF111318)
+val M3DarkSurface = Color(0xFF111318)
+val M3DarkSurfaceContainerLow = Color(0xFF191C22)
+val M3DarkSurfaceContainer = Color(0xFF1E2128)
+val M3DarkSurfaceContainerHigh = Color(0xFF282B33)
+val M3DarkSurfaceContainerHighest = Color(0xFF333740)
+val M3DarkOnSurface = Color(0xFFE2E2E9)
+val M3DarkOnSurfaceVariant = Color(0xFFC4C6D0)
+val M3DarkOutline = Color(0xFF8E9099)
+val M3DarkOutlineVariant = Color(0xFF44474F)
+val M3DarkError = Color(0xFFFFB4AB)
+val M3DarkOnError = Color(0xFF690005)
 
+// M3 Baseline Light Palette
+val M3LightPrimary = Color(0xFF0B57D0)
+val M3LightOnPrimary = Color(0xFFFFFFFF)
+val M3LightPrimaryContainer = Color(0xFFD3E3FD)
+val M3LightOnPrimaryContainer = Color(0xFF041E49)
+val M3LightSecondary = Color(0xFF565E71)
+val M3LightOnSecondary = Color(0xFFFFFFFF)
+val M3LightSecondaryContainer = Color(0xFFDAE2F9)
+val M3LightOnSecondaryContainer = Color(0xFF131C2B)
+val M3LightTertiary = Color(0xFF146C2E)
+val M3LightOnTertiary = Color(0xFFFFFFFF)
+val M3LightTertiaryContainer = Color(0xFFA0F4B8)
+val M3LightOnTertiaryContainer = Color(0xFF00210A)
+val M3LightBackground = Color(0xFFF8F9FF)
+val M3LightSurface = Color(0xFFF8F9FF)
+val M3LightSurfaceContainerLow = Color(0xFFF2F3FA)
+val M3LightSurfaceContainer = Color(0xFFECEEF5)
+val M3LightSurfaceContainerHigh = Color(0xFFE6E8F0)
+val M3LightSurfaceContainerHighest = Color(0xFFE0E2EC)
+val M3LightOnSurface = Color(0xFF191C20)
+val M3LightOnSurfaceVariant = Color(0xFF44474E)
+val M3LightOutline = Color(0xFF74777F)
+val M3LightOutlineVariant = Color(0xFFC4C6D0)
+val M3LightError = Color(0xFFBA1A1A)
+val M3LightOnError = Color(0xFFFFFFFF)

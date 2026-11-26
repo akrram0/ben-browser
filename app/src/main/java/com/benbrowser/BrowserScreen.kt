@@ -1,6 +1,5 @@
 package com.benbrowser
 
-import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -9,12 +8,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,241 +26,72 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.benbrowser.theme.BgCanvas
 import com.benbrowser.ui.BrowserViewModel
-import com.benbrowser.ui.components.BenBottomBar
 import com.benbrowser.ui.components.BookmarksSheet
-import com.benbrowser.ui.components.SettingsSheet
-import com.benbrowser.ui.components.StartPage
-import org.mozilla.geckoview.GeckoResult
-import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoRuntimeSettings
+import com.benbrowser.ui.components.M3BottomBar
+import com.benbrowser.ui.components.M3MenuSheet
+import com.benbrowser.ui.components.M3SearchOverlay
+import com.benbrowser.ui.components.M3SettingsSheet
+import com.benbrowser.ui.components.M3StartPage
+import com.benbrowser.ui.components.M3TabsSheet
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 
-private object GeckoEngine {
-    @Volatile
-    private var runtime: GeckoRuntime? = null
-
-    fun isInitialized(): Boolean = runtime != null
-
-    fun getRuntime(context: Context): GeckoRuntime {
-        return runtime ?: synchronized(this) {
-            runtime ?: GeckoRuntime.create(
-                context.applicationContext,
-                GeckoRuntimeSettings.Builder()
-                    .javaScriptEnabled(true)
-                    .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_DARK)
-                    .doubleTapZoomingEnabled(false)
-                    .inputAutoZoomEnabled(false)
-                    .forceUserScalableEnabled(true)
-                    .automaticFontSizeAdjustment(false)
-                    .globalPrivacyControlEnabled(true)
-                    .build()
-            ).also { runtime = it }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
     viewModel: BrowserViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsState()
-    val isBarMinimized by viewModel.isBarMinimized.collectAsState()
+    val activeSession by viewModel.activeSession.collectAsState()
+    val isBarHidden by viewModel.isBarHidden.collectAsState()
+    val uBlockStatus by viewModel.uBlockStatus.collectAsState()
     val updateInfo by viewModel.updateState.collectAsState()
+
     var geckoViewInstance by remember { mutableStateOf<GeckoView?>(null) }
-    var isEngineReady by remember { mutableStateOf(false) }
 
-    var geckoSession by remember { mutableStateOf<GeckoSession?>(null) }
-
-    // Safely initialize GeckoEngine and GeckoSession asynchronously without blocking composition
     LaunchedEffect(Unit) {
-        try {
-            val runtime = GeckoEngine.getRuntime(context)
-            val session = GeckoSession()
-            session.open(runtime)
-            geckoSession = session
-            isEngineReady = true
-        } catch (t: Throwable) {
-            android.util.Log.e("BenBrowser", "Failed to initialize GeckoView", t)
+        viewModel.initializeEngine(context)
+    }
+
+    val activeTab = state.activeTab
+
+    // Dispatch any queued URL once the GeckoSession attaches
+    LaunchedEffect(activeTab.id, activeTab.pendingUrl, activeSession) {
+        if (activeTab.pendingUrl != null && activeSession != null) {
+            viewModel.consumePendingUrl(activeTab.id)
         }
     }
 
-    DisposableEffect(geckoSession) {
-        val session = geckoSession ?: return@DisposableEffect onDispose {}
-        try {
-            session.navigationDelegate = object : GeckoSession.NavigationDelegate {
-                override fun onLocationChange(
-                    session: GeckoSession,
-                    url: String?,
-                    perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
-                    hasUserGesture: Boolean
-                ) {
-                    viewModel.onLocationChanged(url)
-                }
-
-                override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-                    viewModel.setCanGoBack(canGoBack)
-                }
-
-                override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
-                    viewModel.setCanGoForward(canGoForward)
-                }
-
-                override fun onNewSession(
-                    session: GeckoSession,
-                    uri: String
-                ): GeckoResult<GeckoSession>? {
-                    session.loadUri(uri)
-                    return null
-                }
-            }
-
-            session.progressDelegate = object : GeckoSession.ProgressDelegate {
-                override fun onPageStart(session: GeckoSession, url: String) {
-                    viewModel.onPageStarted(url)
-                }
-
-                override fun onProgressChange(session: GeckoSession, progress: Int) {
-                    viewModel.onProgressChanged(progress)
-                }
-
-                override fun onPageStop(session: GeckoSession, success: Boolean) {
-                    viewModel.onPageStop()
-                }
-            }
-
-            session.contentDelegate = object : GeckoSession.ContentDelegate {
-                override fun onTitleChange(session: GeckoSession, title: String?) {
-                    viewModel.onReceivedTitle(title)
-                }
-
-                override fun onFirstContentfulPaint(session: GeckoSession) {}
-
-                override fun onFirstComposite(session: GeckoSession) {}
-
-                override fun onCrash(session: GeckoSession) {
-                    try {
-                        session.open(GeckoEngine.getRuntime(context))
-                        session.reload()
-                    } catch (_: Throwable) {}
-                }
-
-                override fun onKill(session: GeckoSession) {
-                    try {
-                        session.open(GeckoEngine.getRuntime(context))
-                        session.reload()
-                    } catch (_: Throwable) {}
-                }
-            }
-
-            var lastScrollY = 0
-            var scrollAccum = 0
-
-            session.scrollDelegate = object : GeckoSession.ScrollDelegate {
-                override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
-                    val dy = scrollY - lastScrollY
-                    lastScrollY = scrollY
-
-                    if ((dy > 0 && scrollAccum < 0) || (dy < 0 && scrollAccum > 0)) {
-                        scrollAccum = 0
-                    }
-                    scrollAccum += dy
-
-                    if (scrollY < 60) {
-                        scrollAccum = 0
-                        viewModel.setBarMinimized(false)
-                    } else if (scrollAccum > 140 && scrollY > 180) {
-                        scrollAccum = 0
-                        viewModel.setBarMinimized(true)
-                    } else if (scrollAccum < -100) {
-                        scrollAccum = 0
-                        viewModel.setBarMinimized(false)
-                    }
-                }
-            }
-        } catch (_: Throwable) {}
-
-        onDispose {
-            try {
-                session.scrollDelegate = null
-                if (session.isOpen) {
-                    session.close()
-                }
-            } catch (_: Throwable) {}
-        }
-    }
-
-    // Dispatch user-initiated URL loads immediately
-    LaunchedEffect(state.pendingUrl, geckoViewInstance, geckoSession) {
-        val targetUrl = state.pendingUrl
-        val session = geckoSession
-        if (!targetUrl.isNullOrBlank() && session != null) {
-            try {
-                val runtime = GeckoEngine.getRuntime(context)
-                if (!session.isOpen) {
-                    session.open(runtime)
-                }
-                isEngineReady = true
-                val view = geckoViewInstance
-                if (view != null) {
-                    view.visibility = View.VISIBLE
-                    session.loadUri(targetUrl)
-                    viewModel.onUrlLoadConsumed()
-                }
-            } catch (_: Throwable) {}
-        }
-    }
-
-    // Toggle GeckoView visibility
-    LaunchedEffect(state.isStartPage) {
-        geckoViewInstance?.let { view ->
-            val targetVis = if (state.isStartPage) View.INVISIBLE else View.VISIBLE
-            if (view.visibility != targetVis) {
-                view.visibility = targetVis
-            }
-        }
-    }
-
-    // System Back Handler
-    BackHandler(enabled = !state.isStartPage || state.canGoBack || state.isEditingUrl) {
-        when {
-            state.isEditingUrl -> viewModel.setEditingUrl(false)
-            state.canGoBack && !state.isStartPage -> {
-                try {
-                    geckoSession?.goBack()
-                } catch (_: Throwable) {}
-            }
-            else -> viewModel.openStartPage()
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgCanvas)
+    // Handle Android system Back navigation smoothly
+    BackHandler(
+        enabled = state.isSearchOverlayOpen ||
+            !activeTab.isStartPage ||
+            activeTab.canGoBack
     ) {
-        // 1. Web View Layer: Direct Hardware Surface Scanout (120 FPS APZ off-thread scrolling)
-        val currentSession = geckoSession
-        if (isEngineReady && currentSession != null) {
-            AndroidView(
-                factory = { ctx ->
-                    try {
-                        val runtime = GeckoEngine.getRuntime(ctx)
-                        if (!currentSession.isOpen) {
-                            currentSession.open(runtime)
-                        }
+        when {
+            state.isSearchOverlayOpen -> viewModel.setSearchOverlayOpen(false)
+            !activeTab.isStartPage -> viewModel.goBack()
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 1. Direct Hardware Scanout GeckoView Layer (SurfaceView = 120 FPS APZ scrolling)
+            val currentSession = activeSession
+            if (currentSession != null) {
+                AndroidView(
+                    factory = { ctx ->
                         GeckoView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             setViewBackend(GeckoView.BACKEND_SURFACE_VIEW)
-                            setBackgroundColor(android.graphics.Color.parseColor("#0B0C0E"))
-                            visibility = if (state.isStartPage) View.INVISIBLE else View.VISIBLE
+                            visibility = if (activeTab.isStartPage) View.GONE else View.VISIBLE
 
                             ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
                                 if (v.hasFocus()) {
@@ -273,90 +102,113 @@ fun BrowserScreen(
                             }
 
                             setSession(currentSession)
+                            tag = currentSession
                             geckoViewInstance = this
                         }
-                    } catch (_: Throwable) {
-                        View(ctx)
-                    }
-                },
-                update = { view ->
-                    if (geckoViewInstance != view && view is GeckoView) {
-                        geckoViewInstance = view
-                    }
-                    val targetVis = if (state.isStartPage) View.INVISIBLE else View.VISIBLE
-                    if (view.visibility != targetVis) {
-                        view.visibility = targetVis
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+                    },
+                    update = { view ->
+                        if (geckoViewInstance != view) {
+                            geckoViewInstance = view
+                        }
+                        val attached = view.tag as? GeckoSession
+                        if (attached !== currentSession) {
+                            if (attached != null) {
+                                try {
+                                    view.releaseSession()
+                                } catch (_: Throwable) {}
+                            }
+                            view.setSession(currentSession)
+                            view.tag = currentSession
+                        }
+                        val targetVis = if (activeTab.isStartPage) View.GONE else View.VISIBLE
+                        if (view.visibility != targetVis) {
+                            view.visibility = targetVis
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-        // 2. Start Page Layer: completely detached, zero feedback loop, 120 FPS
-        AnimatedVisibility(
-            visible = state.isStartPage,
-            enter = fadeIn(tween(140, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(110, easing = FastOutSlowInEasing)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            StartPage(
-                bookmarks = state.bookmarks,
-                searchEngine = state.searchEngine,
-                isUpdateAvailable = updateInfo.isAvailable,
-                onSelectBookmark = { url ->
-                    viewModel.loadUrl(url)
-                },
-                onOpenSearch = {
-                    viewModel.setEditingUrl(true)
-                },
-                onOpenSettings = {
-                    viewModel.setShowSettingsSheet(true)
-                },
+            // 2. Material 3 Start Page
+            AnimatedVisibility(
+                visible = activeTab.isStartPage,
+                enter = fadeIn(tween(140, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(100, easing = FastOutSlowInEasing)),
                 modifier = Modifier.fillMaxSize()
-            )
-        }
+            ) {
+                M3StartPage(
+                    bookmarks = state.bookmarks,
+                    searchEngine = state.searchEngine,
+                    uBlockStatus = uBlockStatus,
+                    isUpdateAvailable = updateInfo.isAvailable,
+                    engineError = state.engineError,
+                    onSelectBookmark = { url -> viewModel.loadUrl(url) },
+                    onOpenSearch = { viewModel.setSearchOverlayOpen(true) },
+                    onOpenSettings = { viewModel.setShowSettingsSheet(true) },
+                    onOpenUBlock = { viewModel.openUBlockDashboard() }
+                )
+            }
 
-        // 3. Floating Apple Bottom Bar: decoupled from BrowserScreen recomposition
-        BenBottomBar(
+            // 3. Docked Material 3 Bottom Address & Navigation Bar
+            M3BottomBar(
+                activeTab = activeTab,
+                tabCount = state.tabs.size,
+                uBlockStatus = uBlockStatus,
+                isBarHidden = isBarHidden,
+                onOpenSearch = { viewModel.setSearchOverlayOpen(true) },
+                onBack = { viewModel.goBack() },
+                onReloadOrStop = { viewModel.reloadOrStop() },
+                onOpenTabs = { viewModel.setShowTabsSheet(true) },
+                onOpenMenu = { viewModel.setShowMenuSheet(true) },
+                onOpenShield = { viewModel.setShowMenuSheet(true) },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+
+            // 4. Full-Screen Material 3 Search Overlay
+            AnimatedVisibility(
+                visible = state.isSearchOverlayOpen,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(100)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                M3SearchOverlay(
+                    initialUrl = activeTab.currentUrl,
+                    isStartPage = activeTab.isStartPage,
+                    searchEngine = state.searchEngine,
+                    bookmarks = state.bookmarks,
+                    onSubmit = { query -> viewModel.loadUrl(query) },
+                    onDismiss = { viewModel.setSearchOverlayOpen(false) }
+                )
+            }
+        }
+    }
+
+    if (state.showMenuSheet) {
+        M3MenuSheet(
             state = state,
-            isBarMinimized = isBarMinimized,
-            onBack = {
-                if (state.canGoBack && !state.isStartPage) {
-                    try {
-                        geckoSession?.goBack()
-                    } catch (_: Throwable) {}
-                } else {
-                    viewModel.openStartPage()
-                }
-            },
-            onForward = {
-                if (state.canGoForward) {
-                    try {
-                        geckoSession?.goForward()
-                    } catch (_: Throwable) {}
-                }
-            },
-            onReload = {
-                try {
-                    geckoSession?.reload()
-                } catch (_: Throwable) {}
-            },
-            onSubmitUrl = { input ->
-                viewModel.loadUrl(input)
-            },
-            onOpenBookmarks = {
-                viewModel.setShowBookmarksSheet(true)
-            },
-            onOpenStartPage = {
-                viewModel.openStartPage()
-            },
-            onEditUrl = { editing ->
-                viewModel.setEditingUrl(editing)
-            },
-            onRestoreBar = {
-                viewModel.setBarMinimized(false)
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
+            uBlockStatus = uBlockStatus,
+            onForward = { viewModel.goForward() },
+            onReloadOrStop = { viewModel.reloadOrStop() },
+            onHome = { viewModel.openStartPage() },
+            onShare = { viewModel.shareCurrentUrl(context) },
+            onToggleBookmark = { viewModel.toggleBookmark() },
+            onToggleDesktopMode = { viewModel.toggleDesktopMode() },
+            onToggleUBlock = { enabled -> viewModel.setUBlockEnabled(enabled) },
+            onOpenUBlockDashboard = { viewModel.openUBlockDashboard() },
+            onOpenBookmarks = { viewModel.setShowBookmarksSheet(true) },
+            onOpenSettings = { viewModel.setShowSettingsSheet(true) },
+            onDismiss = { viewModel.setShowMenuSheet(false) }
+        )
+    }
+
+    if (state.showTabsSheet) {
+        M3TabsSheet(
+            tabs = state.tabs,
+            activeTabId = state.activeTabId,
+            onSelectTab = { id -> viewModel.selectTab(id) },
+            onCloseTab = { id -> viewModel.closeTab(id) },
+            onNewTab = { viewModel.createNewTab() },
+            onDismiss = { viewModel.setShowTabsSheet(false) }
         )
     }
 
@@ -364,50 +216,33 @@ fun BrowserScreen(
         BookmarksSheet(
             bookmarks = state.bookmarks,
             isCurrentBookmarked = state.isCurrentBookmarked,
-            currentUrl = state.currentUrl,
-            onToggleBookmark = {
-                viewModel.toggleBookmark()
-            },
-            onOpenStartPage = {
-                viewModel.openStartPage()
-            },
-            onSelectBookmark = { url ->
-                viewModel.loadUrl(url)
-            },
-            onDeleteBookmark = { id ->
-                viewModel.removeBookmark(id)
-            },
-            onDismiss = {
-                viewModel.setShowBookmarksSheet(false)
-            }
+            currentUrl = activeTab.currentUrl,
+            onToggleBookmark = { viewModel.toggleBookmark() },
+            onOpenStartPage = { viewModel.openStartPage() },
+            onSelectBookmark = { url -> viewModel.loadUrl(url) },
+            onDeleteBookmark = { id -> viewModel.removeBookmark(id) },
+            onDismiss = { viewModel.setShowBookmarksSheet(false) }
         )
     }
 
     if (state.showSettingsSheet) {
-        SettingsSheet(
-            searchEngine = state.searchEngine,
+        M3SettingsSheet(
+            state = state,
+            uBlockStatus = uBlockStatus,
             updateInfo = updateInfo,
-            onSelectSearchEngine = { engine ->
-                viewModel.setSearchEngine(engine)
-            },
-            onAddBookmark = { title, url ->
-                viewModel.addCustomBookmark(title, url)
-            },
-            onResetBookmarks = {
-                viewModel.resetDefaultBookmarks()
-            },
-            onCheckForUpdates = {
-                viewModel.checkForUpdates()
-            },
-            onDownloadUpdate = {
-                viewModel.startUpdateDownload()
-            },
-            onInstallUpdate = {
-                viewModel.installDownloadedUpdate()
-            },
-            onDismiss = {
-                viewModel.setShowSettingsSheet(false)
-            }
+            onSelectThemeMode = { mode -> viewModel.setThemeMode(mode) },
+            onToggleDynamicColor = { enabled -> viewModel.setDynamicColor(enabled) },
+            onSelectSearchEngine = { engine -> viewModel.setSearchEngine(engine) },
+            onToggleUBlock = { enabled -> viewModel.setUBlockEnabled(enabled) },
+            onOpenUBlockDashboard = { viewModel.openUBlockDashboard() },
+            onToggleStrictEtp = { enabled -> viewModel.setStrictEtp(enabled) },
+            onToggleHideBarOnScroll = { enabled -> viewModel.setHideBarOnScroll(enabled) },
+            onAddBookmark = { title, url -> viewModel.addCustomBookmark(title, url) },
+            onResetBookmarks = { viewModel.resetDefaultBookmarks() },
+            onCheckForUpdates = { viewModel.checkForUpdates() },
+            onDownloadUpdate = { viewModel.startUpdateDownload() },
+            onInstallUpdate = { viewModel.installDownloadedUpdate() },
+            onDismiss = { viewModel.setShowSettingsSheet(false) }
         )
     }
 }

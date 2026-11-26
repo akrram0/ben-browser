@@ -11,8 +11,8 @@ android {
         applicationId = "com.benbrowser"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
 
         val buildEpoch = System.currentTimeMillis()
         buildConfigField("long", "BUILD_TIME", "${buildEpoch}L")
@@ -54,6 +54,11 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        // Keep _locales directory inside bundled WebExtensions (AAPT ignores _* by default)
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -74,11 +79,8 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
 
-    // Standalone Mozilla GeckoView Engine (WebRender GPU + Multi-Process + TextureView)
+    // Standalone Mozilla GeckoView Engine (WebRender GPU + SurfaceView)
     implementation("org.mozilla.geckoview:geckoview-arm64-v8a:157.0.20261005135250")
-
-    // AndroidLiquidGlass (Kyant0 Backdrop & Shapes)
-    implementation("io.github.kyant0:backdrop:2.0.1")
-    implementation("io.github.kyant0:shapes:1.2.1")
 }
