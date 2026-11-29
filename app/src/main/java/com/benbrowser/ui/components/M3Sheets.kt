@@ -3,6 +3,7 @@ package com.benbrowser.ui.components
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
@@ -32,8 +35,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +50,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -101,11 +103,20 @@ fun M3MenuSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() }
     ) {
+        // WebView layer is live underneath — consume events on empty areas so they
+        // don't fall through to it. Children (buttons, list) still get them first.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                }
         ) {
             // Quick Action Row
             Row(
@@ -133,7 +144,8 @@ fun M3MenuSheet(
                     onClick = onHome
                 )
                 MenuQuickAction(
-                    icon = if (state.isCurrentBookmarked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    icon = if (state.isCurrentBookmarked) Icons.Rounded.Bookmark
+                    else Icons.Rounded.BookmarkBorder,
                     label = "Save",
                     enabled = !activeTab.isStartPage && activeTab.currentUrl.isNotBlank(),
                     highlighted = state.isCurrentBookmarked,
@@ -196,7 +208,7 @@ fun M3MenuSheet(
                     }
 
                     if (!uBlockStatus.dashboardUrl.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         FilledTonalButton(
                             onClick = onOpenUBlockDashboard,
                             modifier = Modifier.fillMaxWidth()
@@ -315,6 +327,13 @@ fun M3TabsSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 20.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                }
         ) {
             Row(
                 modifier = Modifier
@@ -359,7 +378,7 @@ fun M3TabsSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -388,7 +407,7 @@ fun M3TabsSheet(
                             }
                             IconButton(
                                 onClick = { onCloseTab(tab.id) },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -417,6 +436,9 @@ fun M3SettingsSheet(
     onToggleUBlock: (Boolean) -> Unit,
     onOpenUBlockDashboard: () -> Unit,
     onToggleStrictEtp: (Boolean) -> Unit,
+    onSelectCookiePolicy: (BookmarkRepository.CookiePolicy) -> Unit,
+    onToggleHttpsOnly: (Boolean) -> Unit,
+    onSelectDoHMode: (BookmarkRepository.DoHMode) -> Unit,
     onToggleHideBarOnScroll: (Boolean) -> Unit,
     onAddBookmark: (String, String) -> Unit,
     onResetBookmarks: () -> Unit,
@@ -446,7 +468,14 @@ fun M3SettingsSheet(
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(bottom = 24.dp)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                },
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
@@ -477,7 +506,15 @@ fun M3SettingsSheet(
                             selected = state.searchEngine == engine,
                             onClick = { onSelectSearchEngine(engine) },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = engines.size),
-                            label = { Text(engine, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            // labelLarge would ellipsize "DuckDuckGo" in a third of the sheet on narrow screens
+                            label = {
+                                Text(
+                                    text = engine,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         )
                     }
                 }
@@ -497,7 +534,14 @@ fun M3SettingsSheet(
                             selected = state.themeMode == mode,
                             onClick = { onSelectThemeMode(mode) },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                            label = { Text(mode.label) }
+                            label = {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         )
                     }
                 }
@@ -561,7 +605,7 @@ fun M3SettingsSheet(
 
                 ListItem(
                     headlineContent = { Text("Strict Tracking Protection") },
-                    supportingContent = { Text("Gecko native tracker & cookie isolation") },
+                    supportingContent = { Text("Gecko native tracker blocking (ETP strict)") },
                     trailingContent = {
                         Switch(
                             checked = state.strictEtp,
@@ -570,6 +614,62 @@ fun M3SettingsSheet(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                 )
+
+                Text(
+                    text = "Cookies",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                BookmarkRepository.CookiePolicy.entries.forEach { policy ->
+                    ListItem(
+                        headlineContent = {
+                            Text(policy.label, style = MaterialTheme.typography.bodyMedium)
+                        },
+                        leadingContent = {
+                            RadioButton(
+                                selected = state.cookiePolicy == policy,
+                                onClick = { onSelectCookiePolicy(policy) }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onSelectCookiePolicy(policy) }
+                    )
+                }
+
+                ListItem(
+                    headlineContent = { Text("HTTPS-Only Mode") },
+                    supportingContent = { Text("Block insecure HTTP connections") },
+                    trailingContent = {
+                        Switch(
+                            checked = state.httpsOnlyMode,
+                            onCheckedChange = onToggleHttpsOnly
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                )
+
+                Text(
+                    text = "DNS over HTTPS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                BookmarkRepository.DoHMode.entries.forEach { mode ->
+                    ListItem(
+                        headlineContent = {
+                            Text(mode.label, style = MaterialTheme.typography.bodyMedium)
+                        },
+                        leadingContent = {
+                            RadioButton(
+                                selected = state.dohMode == mode,
+                                onClick = { onSelectDoHMode(mode) }
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onSelectDoHMode(mode) }
+                    )
+                }
 
                 ListItem(
                     headlineContent = { Text("Hide toolbar on scroll") },
@@ -686,7 +786,7 @@ fun M3SettingsSheet(
                     }
 
                     if (!updateInfo.errorMessage.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = updateInfo.errorMessage,
                             style = MaterialTheme.typography.labelSmall,

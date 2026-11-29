@@ -21,10 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.benbrowser.ui.BrowserViewModel
 import com.benbrowser.ui.components.BookmarksSheet
@@ -55,11 +58,19 @@ fun BrowserScreen(
     }
 
     val activeTab = state.activeTab
+    val canvasColor = MaterialTheme.colorScheme.background.toArgb()
 
-    // Dispatch any queued URL once the GeckoSession attaches
-    LaunchedEffect(activeTab.id, activeTab.pendingUrl, activeSession) {
-        if (activeTab.pendingUrl != null && activeSession != null) {
-            viewModel.consumePendingUrl(activeTab.id)
+    // Dispatch a queued URL only once the GeckoView is laid out and has a live surface.
+    // Loading while the view is hidden is what caused the black page (GeckoView bug 1554309).
+    LaunchedEffect(activeTab.id, activeTab.pendingUrl, activeSession, geckoViewInstance) {
+        val pending = activeTab.pendingUrl ?: return@LaunchedEffect
+        val view = geckoViewInstance ?: return@LaunchedEffect
+        if (activeSession == null) return@LaunchedEffect
+        view.coverUntilFirstPaint(canvasColor)
+        view.doOnLayout {
+            if (viewModel.state.value.tabs.any { it.id == activeTab.id && it.pendingUrl == pending }) {
+                viewModel.consumePendingUrl(activeTab.id)
+            }
         }
     }
 
@@ -91,7 +102,12 @@ fun BrowserScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             setViewBackend(GeckoView.BACKEND_SURFACE_VIEW)
-                            visibility = if (activeTab.isStartPage) View.GONE else View.VISIBLE
+                            // Keep the render surface alive at all times. Hiding the view
+                            // (GONE/INVISIBLE) destroys the SurfaceView surface and GeckoView
+                            // then fails to paint the next document -> black page.
+                            visibility = View.VISIBLE
+                            setBackgroundColor(canvasColor)
+                            coverUntilFirstPaint(canvasColor)
 
                             ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
                                 if (v.hasFocus()) {
@@ -110,6 +126,9 @@ fun BrowserScreen(
                         if (geckoViewInstance != view) {
                             geckoViewInstance = view
                         }
+                        if (view.visibility != View.VISIBLE) {
+                            view.visibility = View.VISIBLE
+                        }
                         val attached = view.tag as? GeckoSession
                         if (attached !== currentSession) {
                             if (attached != null) {
@@ -119,10 +138,7 @@ fun BrowserScreen(
                             }
                             view.setSession(currentSession)
                             view.tag = currentSession
-                        }
-                        val targetVis = if (activeTab.isStartPage) View.GONE else View.VISIBLE
-                        if (view.visibility != targetVis) {
-                            view.visibility = targetVis
+                            view.coverUntilFirstPaint(canvasColor)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -134,7 +150,9 @@ fun BrowserScreen(
                 visible = activeTab.isStartPage,
                 enter = fadeIn(tween(140, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(100, easing = FastOutSlowInEasing)),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f)
             ) {
                 M3StartPage(
                     bookmarks = state.bookmarks,
@@ -161,7 +179,9 @@ fun BrowserScreen(
                 onOpenTabs = { viewModel.setShowTabsSheet(true) },
                 onOpenMenu = { viewModel.setShowMenuSheet(true) },
                 onOpenShield = { viewModel.setShowMenuSheet(true) },
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(2f)
             )
 
             // 4. Full-Screen Material 3 Search Overlay
@@ -169,7 +189,9 @@ fun BrowserScreen(
                 visible = state.isSearchOverlayOpen,
                 enter = fadeIn(tween(120)),
                 exit = fadeOut(tween(100)),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(3f)
             ) {
                 M3SearchOverlay(
                     initialUrl = activeTab.currentUrl,
@@ -236,6 +258,9 @@ fun BrowserScreen(
             onToggleUBlock = { enabled -> viewModel.setUBlockEnabled(enabled) },
             onOpenUBlockDashboard = { viewModel.openUBlockDashboard() },
             onToggleStrictEtp = { enabled -> viewModel.setStrictEtp(enabled) },
+            onSelectCookiePolicy = { policy -> viewModel.setCookiePolicy(policy) },
+            onToggleHttpsOnly = { enabled -> viewModel.setHttpsOnlyMode(enabled) },
+            onSelectDoHMode = { mode -> viewModel.setDoHMode(mode) },
             onToggleHideBarOnScroll = { enabled -> viewModel.setHideBarOnScroll(enabled) },
             onAddBookmark = { title, url -> viewModel.addCustomBookmark(title, url) },
             onResetBookmarks = { viewModel.resetDefaultBookmarks() },

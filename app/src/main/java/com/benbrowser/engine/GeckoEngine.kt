@@ -93,12 +93,37 @@ object GeckoEngine {
                 if (strict) ContentBlocking.AntiTracking.DEFAULT or ContentBlocking.AntiTracking.STP
                 else ContentBlocking.AntiTracking.NONE
             )
-            currentRuntime.settings.contentBlocking.setCookieBehavior(
-                if (strict) ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
-                else ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS
-            )
         } catch (t: Throwable) {
             Log.w("GeckoEngine", "Unable to update content blocking", t)
+        }
+    }
+
+    /** Applies one of [ContentBlocking.CookieBehavior] constants at runtime level. */
+    fun setCookieBehavior(behavior: Int) {
+        try {
+            runtime?.settings?.contentBlocking?.setCookieBehavior(behavior)
+        } catch (t: Throwable) {
+            Log.w("GeckoEngine", "Unable to update cookie policy", t)
+        }
+    }
+
+    /** HTTPS-Only mode: [GeckoRuntimeSettings.ALLOW_ALL] or [GeckoRuntimeSettings.HTTPS_ONLY]. */
+    fun setHttpsOnly(enabled: Boolean) {
+        try {
+            runtime?.settings?.setAllowInsecureConnections(
+                if (enabled) GeckoRuntimeSettings.HTTPS_ONLY else GeckoRuntimeSettings.ALLOW_ALL
+            )
+        } catch (t: Throwable) {
+            Log.w("GeckoEngine", "Unable to update HTTPS-only mode", t)
+        }
+    }
+
+    /** DNS over HTTPS: one of the [GeckoRuntimeSettings.TRR_MODE_OFF] / TRR_MODE_FIRST / TRR_MODE_ONLY constants. */
+    fun setDohMode(trrMode: Int) {
+        try {
+            runtime?.settings?.setTrustedRecursiveResolverMode(trrMode)
+        } catch (t: Throwable) {
+            Log.w("GeckoEngine", "Unable to update DNS over HTTPS", t)
         }
     }
 

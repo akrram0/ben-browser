@@ -1,6 +1,7 @@
 package com.benbrowser.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,7 +67,7 @@ fun M3SearchOverlay(
     val keyboardController = LocalSoftwareKeyboardController.current
     val startText = if (isStartPage) "" else initialUrl
 
-    var textFieldValue by remember {
+    var textFieldValue by remember(initialUrl, isStartPage) {
         mutableStateOf(
             TextFieldValue(
                 text = startText,
@@ -92,9 +94,23 @@ fun M3SearchOverlay(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .navigationBarsPadding()
             .imePadding()
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // The WebView layer stays alive under this full-screen surface: swallow
+        // taps/drags on empty areas so they can't fall through to it. Main pass
+        // means children (text field, list) still receive events first.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                }
+        ) {
             // Top M3 Search Input Bar
             Row(
                 modifier = Modifier
@@ -250,6 +266,42 @@ fun M3SearchOverlay(
                             onSubmit(bookmark.url)
                         }
                     )
+                }
+
+                if (filteredBookmarks.isEmpty()) {
+                    item {
+                        if (query.isNotBlank()) {
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = "No bookmarks match \"$query\"",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                supportingContent = { Text("Press Go to search with $searchEngine") },
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            )
+                        } else {
+                            ListItem(
+                                headlineContent = { Text("No bookmarks yet") },
+                                supportingContent = { Text("Saved sites will appear here as suggestions") },
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bookmark,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }

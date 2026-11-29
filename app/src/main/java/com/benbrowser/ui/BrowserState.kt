@@ -33,6 +33,9 @@ data class BrowserState(
     val dynamicColor: Boolean = true,
     val strictEtp: Boolean = true,
     val hideBarOnScroll: Boolean = true,
+    val cookiePolicy: BookmarkRepository.CookiePolicy = BookmarkRepository.CookiePolicy.BLOCK_THIRD_PARTY,
+    val httpsOnlyMode: Boolean = false,
+    val dohMode: BookmarkRepository.DoHMode = BookmarkRepository.DoHMode.OFF,
     val bookmarks: List<Bookmark> = emptyList(),
     val engineError: String? = null
 ) {

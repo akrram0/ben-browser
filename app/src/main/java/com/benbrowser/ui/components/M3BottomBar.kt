@@ -111,14 +111,15 @@ fun M3BottomBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Shield / uBlock Origin button
+                // Shield / uBlock Origin button (opens the menu sheet, which hosts the
+                // protection controls — description says so instead of implying a toggle)
                 IconButton(
                     onClick = onOpenShield,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
-                        contentDescription = "uBlock Origin",
+                        contentDescription = "Protection & menu",
                         tint = if (uBlockStatus.isEnabled) MaterialTheme.colorScheme.tertiary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -132,7 +133,7 @@ fun M3BottomBar(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
+                        .height(48.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -177,7 +178,7 @@ fun M3BottomBar(
                             )
                             IconButton(
                                 onClick = onReloadOrStop,
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = if (activeTab.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
@@ -194,7 +195,7 @@ fun M3BottomBar(
                 IconButton(
                     onClick = onBack,
                     enabled = activeTab.canGoBack || !activeTab.isStartPage,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -206,7 +207,7 @@ fun M3BottomBar(
                 // M3 Tab Count Switcher Button
                 IconButton(
                     onClick = onOpenTabs,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -227,7 +228,7 @@ fun M3BottomBar(
                 // Overflow Menu
                 IconButton(
                     onClick = onOpenMenu,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,

@@ -8,16 +8,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.pointerInput
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
@@ -69,7 +73,20 @@ fun M3StartPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
+                // Clear the status bar on top and the docked bottom bar + system nav bar
+                // at the bottom (3-button nav would otherwise overlap the last row).
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                // The WebView layer stays alive under this full-screen surface: swallow
+                // taps/drags on empty areas so they can't fall through to it. Main pass
+                // means children (buttons, scroll) still receive events first.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+                },
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -179,7 +196,7 @@ fun M3StartPage(
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(16.dp))
 
                         Text(
                             text = "Search with $searchEngine or type URL",
@@ -244,6 +261,14 @@ fun M3StartPage(
                 }
 
                 // 4-Column M3 Tonal Favorite Tiles
+                if (bookmarks.isEmpty()) {
+                    Text(
+                        text = "No favorites yet — tap Add to save your first site",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                }
                 rows.forEach { rowItems ->
                     Row(
                         modifier = Modifier
@@ -338,7 +363,7 @@ private fun FavoriteTile(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text = bookmark.title,
@@ -377,7 +402,7 @@ private fun AddFavoriteTile(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text = "Add",

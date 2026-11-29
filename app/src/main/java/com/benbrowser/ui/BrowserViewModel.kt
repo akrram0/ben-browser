@@ -45,6 +45,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             dynamicColor = repository.isDynamicColorEnabled(),
             strictEtp = repository.isStrictEtpEnabled(),
             hideBarOnScroll = repository.isHideBarOnScroll(),
+            cookiePolicy = repository.getCookiePolicy(),
+            httpsOnlyMode = repository.isHttpsOnlyMode(),
+            dohMode = repository.getDoHMode(),
             bookmarks = repository.getBookmarks()
         )
     )
@@ -75,6 +78,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 strictEtp = cur.strictEtp
             )
             geckoRuntime = runtime
+            // Runtime is a process-wide singleton; re-apply persisted privacy settings
+            // on every engine init so they survive process restarts.
+            GeckoEngine.setCookieBehavior(cur.cookiePolicy.geckoBehavior)
+            GeckoEngine.setHttpsOnly(cur.httpsOnlyMode)
+            GeckoEngine.setDohMode(cur.dohMode.trrMode)
             ensureSessionForTab(cur.activeTabId)
         } catch (t: Throwable) {
             _state.update { it.copy(engineError = t.message ?: "Failed to initialize GeckoView") }
@@ -239,11 +247,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tabId = _state.value.activeTabId
         _isBarHidden.value = false
 
-        val session = ensureSessionForTab(tabId)
+        ensureSessionForTab(tabId)
         updateTab(tabId) {
             it.copy(
                 currentUrl = resolved,
-                pendingUrl = if (session == null) resolved else null,
+                pendingUrl = resolved,
                 displayUrl = extractDisplayHost(resolved),
                 title = extractDisplayHost(resolved),
                 isStartPage = false,
@@ -260,7 +268,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 isCurrentBookmarked = repository.isBookmarked(resolved)
             )
         }
-        session?.loadUri(resolved)
     }
 
     fun consumePendingUrl(tabId: String) {
@@ -275,6 +282,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val newTab = BrowserTab(
             title = extractDisplayHost(resolved),
             currentUrl = resolved,
+            pendingUrl = resolved,
             displayUrl = extractDisplayHost(resolved),
             isStartPage = false,
             isLoading = true,
@@ -291,7 +299,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 isCurrentBookmarked = repository.isBookmarked(resolved)
             )
         }
-        ensureSessionForTab(newTab.id)?.loadUri(resolved)
+        ensureSessionForTab(newTab.id)
     }
 
     fun createNewTab() {
@@ -451,12 +459,32 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun setStrictEtp(enabled: Boolean) {
         repository.setStrictEtpEnabled(enabled)
         GeckoEngine.setStrictEtp(enabled)
+        // Anti-tracking no longer owns the cookie behavior; keep the user's choice.
+        GeckoEngine.setCookieBehavior(_state.value.cookiePolicy.geckoBehavior)
         sessions.values.forEach { session ->
             try {
                 session.settings.useTrackingProtection = enabled
             } catch (_: Throwable) {}
         }
         _state.update { it.copy(strictEtp = enabled) }
+    }
+
+    fun setCookiePolicy(policy: BookmarkRepository.CookiePolicy) {
+        repository.setCookiePolicy(policy)
+        GeckoEngine.setCookieBehavior(policy.geckoBehavior)
+        _state.update { it.copy(cookiePolicy = policy) }
+    }
+
+    fun setHttpsOnlyMode(enabled: Boolean) {
+        repository.setHttpsOnlyMode(enabled)
+        GeckoEngine.setHttpsOnly(enabled)
+        _state.update { it.copy(httpsOnlyMode = enabled) }
+    }
+
+    fun setDoHMode(mode: BookmarkRepository.DoHMode) {
+        repository.setDoHMode(mode)
+        GeckoEngine.setDohMode(mode.trrMode)
+        _state.update { it.copy(dohMode = mode) }
     }
 
     fun setThemeMode(mode: ThemeMode) {

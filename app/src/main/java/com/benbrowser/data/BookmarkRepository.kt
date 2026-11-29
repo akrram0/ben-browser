@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import com.benbrowser.theme.ThemeMode
 import org.json.JSONArray
 import org.json.JSONObject
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoRuntimeSettings
 import java.net.URI
 import java.util.UUID
 
@@ -20,6 +22,9 @@ class BookmarkRepository(context: Context) {
         private const val KEY_UBLOCK_ENABLED = "ublock_enabled"
         private const val KEY_STRICT_ETP = "strict_etp_enabled"
         private const val KEY_HIDE_BAR_ON_SCROLL = "hide_bar_on_scroll"
+        private const val KEY_COOKIE_POLICY = "cookie_policy"
+        private const val KEY_HTTPS_ONLY = "https_only_mode"
+        private const val KEY_DOH_MODE = "doh_mode"
 
         const val ENGINE_DUCKDUCKGO = "DuckDuckGo"
         const val ENGINE_BRAVE = "Brave"
@@ -75,6 +80,30 @@ class BookmarkRepository(context: Context) {
 
     fun setHideBarOnScroll(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HIDE_BAR_ON_SCROLL, enabled).apply()
+    }
+
+    fun getCookiePolicy(): CookiePolicy {
+        val raw = prefs.getString(KEY_COOKIE_POLICY, CookiePolicy.BLOCK_THIRD_PARTY.name)
+        return CookiePolicy.values().find { it.name == raw } ?: CookiePolicy.BLOCK_THIRD_PARTY
+    }
+
+    fun setCookiePolicy(policy: CookiePolicy) {
+        prefs.edit().putString(KEY_COOKIE_POLICY, policy.name).apply()
+    }
+
+    fun isHttpsOnlyMode(): Boolean = prefs.getBoolean(KEY_HTTPS_ONLY, false)
+
+    fun setHttpsOnlyMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HTTPS_ONLY, enabled).apply()
+    }
+
+    fun getDoHMode(): DoHMode {
+        val raw = prefs.getString(KEY_DOH_MODE, DoHMode.OFF.name)
+        return DoHMode.values().find { it.name == raw } ?: DoHMode.OFF
+    }
+
+    fun setDoHMode(mode: DoHMode) {
+        prefs.edit().putString(KEY_DOH_MODE, mode.name).apply()
     }
 
     fun getBookmarks(): List<Bookmark> {
@@ -153,5 +182,21 @@ class BookmarkRepository(context: Context) {
         URI(url).host?.removePrefix("www.")?.removePrefix("m.") ?: url
     } catch (_: Exception) {
         url
+    }
+
+    enum class CookiePolicy(val label: String, val geckoBehavior: Int) {
+        ALLOW_ALL("Allow all", ContentBlocking.CookieBehavior.ACCEPT_ALL),
+        BLOCK_THIRD_PARTY("Block third-party", ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY),
+        BLOCK_ALL("Block all", ContentBlocking.CookieBehavior.ACCEPT_NONE),
+        BLOCK_THIRD_PARTY_STRICT(
+            "Block 3rd-party + isolate",
+            ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+        )
+    }
+
+    enum class DoHMode(val label: String, val trrMode: Int) {
+        OFF("Off", GeckoRuntimeSettings.TRR_MODE_OFF),
+        FIRST("First (fallback)", GeckoRuntimeSettings.TRR_MODE_FIRST),
+        ONLY("Only HTTPS", GeckoRuntimeSettings.TRR_MODE_ONLY)
     }
 }
