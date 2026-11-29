@@ -1,7 +1,7 @@
 package com.benbrowser.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.pointerInput
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
